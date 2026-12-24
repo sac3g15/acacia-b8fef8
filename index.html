@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex"><meta name="color-scheme" content="light"><title>Tanzania</title>
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Tanzania"><link rel="apple-touch-icon" href="icon-180.png"><link rel="icon" href="icon-192.png">
+<style>body{margin:0;background:#fcfaf6;color:#2f2a22;font:17px/1.45 -apple-system,system-ui,sans-serif}main{max-width:430px;margin:0 auto;padding:max(48px,env(safe-area-inset-top)) 22px 40px}img{width:76px;border-radius:17px;display:block;margin-bottom:18px}h1{font:600 28px/1.15 Georgia,serif;margin:0 0 8px}p{margin:0 0 16px;color:#5f574b}ol{padding-left:24px;margin:0 0 22px}li{margin:0 0 10px}button,input{font:inherit;width:100%;box-sizing:border-box;border-radius:12px;min-height:50px;padding:0 14px}button{border:0;background:#a9601f;color:#fff;font-weight:600;margin-top:10px}button.s{background:none;color:#6b6357;font-weight:500}input{border:1px solid #cfc5b5;background:#fff;text-align:center;letter-spacing:.06em}progress{width:100%;height:12px;accent-color:#5b7d52}.er{color:#a3261b;font-weight:600}[hidden]{display:none!important}label{display:block;margin-bottom:6px;font-weight:600}</style></head>
+<body><main id="m" hidden><img src="icon-192.png" alt=""><h1 id="t"></h1><div id="b"></div></main>
+<script>
+(async()=>{
+const $=i=>document.getElementById(i),show=(t,b)=>{$('m').hidden=false;$('t').textContent=t;$('b').innerHTML=b;};
+const ios=/iPhone|iPad|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1), alone=navigator.standalone===true||matchMedia('(display-mode: standalone)').matches;
+if(!ios){const l=document.createElement('link');l.rel='manifest';l.href='manifest.json';document.head.appendChild(l);}
+let hashCode='';const hm=location.hash.match(/k=([a-z0-9-]+)/i);if(hm)hashCode=hm[1];
+const idb=await new Promise((ok,no)=>{const r=indexedDB.open('tz-files',1);r.onupgradeneeded=()=>r.result.createObjectStore('f');r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error);}).catch(()=>null);
+if(!idb){show('Storage is blocked',"<p>This page can't save anything on this device. Turn off Private Browsing and open the link again.</p>");return;}
+const get=k=>new Promise((ok,no)=>{const q=idb.transaction('f').objectStore('f').get(k);q.onsuccess=()=>ok(q.result);q.onerror=()=>no(q.error);});
+const puts=es=>new Promise((ok,no)=>{const t=idb.transaction('f','readwrite'),s=t.objectStore('f');es.forEach(([k,v])=>s.put(v,k));t.oncomplete=()=>ok();t.onerror=t.onabort=()=>no(t.error||new Error('storage'));});
+const purge=v=>new Promise(ok=>{const t=idb.transaction('f','readwrite'),s=t.objectStore('f');s.openKeyCursor().onsuccess=e=>{const c=e.target.result;if(c){if(c.key!=='cur'&&c.key!=='key'&&!String(c.key).startsWith(v+'|'))s.delete(c.key);c.continue();}};t.oncomplete=t.onerror=()=>ok();});
+const norm=c=>c.toLowerCase().replace(/[^a-z0-9]/g,'');
+async function derive(code,j){return crypto.subtle.deriveKey({name:'PBKDF2',hash:'SHA-256',salt:Uint8Array.from(atob(j.salt),c=>c.charCodeAt(0)),iterations:j.it},await crypto.subtle.importKey('raw',new TextEncoder().encode(norm(code)),'PBKDF2',false,['deriveKey']),{name:'AES-GCM',length:256},false,['decrypt']);}
+const meta=async()=>{const r=await fetch('v.json',{cache:'no-store'});if(!r.ok)throw new Error('net');return r.json();};
+async function download(code,j,prog){
+  const key=await derive(code,j),tot=j.packs.reduce((a,p)=>a+p.size,0);let done=0;
+  for(const p of j.packs){
+    if(await get(j.v+'|pack|'+p.f)){done+=p.size;prog(done/tot);continue;}
+    let buf;for(let a=0;;a++){try{const r=await fetch(p.f);if(!r.ok)throw new Error('net');buf=await r.arrayBuffer();if(buf.byteLength!==p.size)throw new Error('net');break;}catch(e){if(a>=3)throw new Error('net');await new Promise(r=>setTimeout(r,1200*(a+1)));}}
+    let d;try{d=await crypto.subtle.decrypt({name:'AES-GCM',iv:buf.slice(0,12)},key,buf.slice(12));}catch(e){throw new Error('code');}
+    if(p.gz)d=await new Response(new Blob([d]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
+    const n=new DataView(d).getUint32(0,true),H=JSON.parse(new TextDecoder().decode(new Uint8Array(d,4,n)));let o=4+n;
+    const es=H.map(([k,l])=>{const v=d.slice(o,o+l);o+=l;return [j.v+'|'+k,v];});es.push([j.v+'|pack|'+p.f,H.map(x=>x[0])]);
+    try{await puts(es);}catch(e){throw new Error('space');}
+    done+=p.size;prog(done/tot);
+  }
+  for(const p of j.packs)for(const k of await get(j.v+'|pack|'+p.f))if(!(await get(j.v+'|'+k)))throw new Error('space');
+  if('serviceWorker'in navigator){await navigator.serviceWorker.register('sw.js');await navigator.serviceWorker.ready;const c=await caches.match('./');if(!c)throw new Error('net');}
+  await puts([['cur',j.v],['key',norm(code)]]);await purge(j.v);
+}
+async function launch(v){
+  const h=new TextDecoder().decode(await get(v+'|app.html'));
+  window.__TZGET=async p=>{const r=await get(v+'|'+p);if(!r)throw new Error('missing '+p);return r;};
+  window.__TZUPDATE=async()=>{const j=await meta();if(j.v===v)return false;await download(await get('key'),j,()=>{});location.hash='';location.reload();return true;};
+  if(location.hash.includes('k='))history.replaceState(null,'',location.pathname);
+  document.open();document.write(h);document.close();
+}
+const MSG={code:"That code didn't work. Check it and try again.",net:'The download stopped. Check your internet, then try again. It carries on from where it got to.',space:'This phone is out of storage. Free up about 150 MB and try again.'};
+function ask(err,val){show('Open the trip planner',`<p>Enter the trip code once. You need internet now, but not after this.</p>${err?`<p class="er" role="alert">${err}</p>`:''}<form id="f"><label for="c">Trip code</label><input id="c" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="xxxx-xxxx-xxxx-xxxx"><button>Save to this phone</button></form>`);
+  $('c').value=val||'';$('f').onsubmit=e=>{e.preventDefault();if(norm($('c').value))go($('c').value);};}
+async function go(code){
+  show('Saving to this phone','<p id="s">Keep this open until it finishes.</p><progress id="p" max="1" value="0" aria-label="Download progress"></progress>');
+  try{const j=await meta().catch(()=>{throw new Error('net')});try{await navigator.storage?.persist?.();}catch(e){}
+    await download(code,j,x=>{$('p').value=x;$('s').textContent=`${Math.round(x*100)}% saved. Keep this open until it finishes.`;});
+    show('Ready to use offline','<p>The whole planner is saved on this phone. It opens without internet from now on.</p><button id="o">Open planner</button>');$('o').onclick=()=>launch(j.v);
+  }catch(e){ask(MSG[e.message]||'Something went wrong. Try again.',code);}
+}
+const cur=await get('cur').catch(()=>null);
+if(cur&&await get(cur+'|app.html')){if('serviceWorker'in navigator&&!navigator.serviceWorker.controller)navigator.serviceWorker.register('sw.js').catch(()=>{});return launch(cur);}
+if(ios&&!alone&&!/[?&]here/.test(location.search)){
+  show('Put this on your Home Screen',`<ol><li>In Safari, tap <b>Share</b>. If you can't see it, tap the menu button beside the web address first.</li><li>Tap <b>Add to Home Screen</b> (it may be under <b>View More</b>), then <b>Add</b>.</li><li>Open <b>Tanzania</b> from your Home Screen and let it finish saving.</li></ol>${hashCode?`<p>If it asks for a trip code, use this:</p><input id="cc" readonly aria-label="Trip code"><button id="cp">Copy code</button>`:''}<button class="s" id="h">Use it here in Safari instead</button>`);
+  if(hashCode){$('cc').value=hashCode;$('cp').onclick=async()=>{try{await navigator.clipboard.writeText(hashCode);$('cp').textContent='Copied';}catch(e){$('cc').select();}};}
+  $('h').onclick=()=>hashCode?go(hashCode):ask();return;}
+hashCode?go(hashCode):ask();
+})();
+</script></body></html>
